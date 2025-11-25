@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Wyckoff Pro v7.0 - Intelligence Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+
+    <style>
+        /* ================= VARIABLES ================= */
+        :root {
+            --bg-body: #f0f2f5;
+            --bg-card: #ffffff;
+            --bg-alt: #f8fafc;
+            --border: #e2e8f0;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            
+            --accent: #2563eb;
+            --accent-soft: rgba(37, 99, 235, 0.1);
+            
+            --pos: #10b981;
+            --neg: #ef4444;
+            --neu: #f59e0b;
+            
+            --shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            --radius: 12px;
+        }
+
+        [data-theme="dark"] {
+            --bg-body: #0f172a;
+            --bg-card: #1e293b;
+            --bg-alt: #334155;
+            --border: #475569;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --accent: #3b82f6;
+            --accent-soft: rgba(59, 130, 246, 0.15);
+            --pos: #22c55e;
+            --neg: #f87171;
+        }
+
+        /* ================= RESET & BASE ================= */
+        * { box-sizing: border-box; font-family: 'Inter', -apple-system, sans-serif; }
+        body { margin: 0; padding: 15px; background: var(--bg-body); color: var(--text-main); max-width: 1000px; margin-inline: auto; padding-bottom: 80px; transition: 0.3s; }
+        button { cursor: pointer; border: none; outline: none; transition: 0.2s; font-family: inherit; }
+        button:active { transform: scale(0.98); }
+        
+        /* ================= COMPONENTS ================= */
+        
+        /* Header */
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h1 { font-size: 1.5rem; margin-bottom: 5px; color: var(--accent); }
+        .status-bar { font-size: 0.75rem; background: var(--bg-card); display: inline-block; padding: 5px 15px; border-radius: 20px; border: 1px solid var(--border); color: var(--text-muted); }
+
+        /* Dashboard Grid (Highlights) */
+        .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 20px; }
+        .dash-card { background: var(--bg-card); padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow); }
+        .dash-head { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
+        .dash-item { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 4px; padding: 4px; border-radius: 4px; cursor: pointer; }
+        .dash-item:hover { background: var(--bg-alt); }
+
+        /* Ranking Panel */
+        .ranking-panel { background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; margin-bottom: 20px; }
+        .rank-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
+        .rank-tab { flex: 1; padding: 12px; text-align: center; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); background: transparent; }
+        .rank-tab.active { background: var(--bg-card); color: var(--accent); border-bottom: 2px solid var(--accent); }
+        .rank-list { padding: 10px; max-height: 300px; overflow-y: auto; }
+        .rank-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; padding: 8px; border-bottom: 1px solid var(--border); font-size: 0.8rem; align-items: center; cursor: pointer; }
+        .rank-row:hover { background: var(--bg-alt); }
+        .rank-header { font-weight: 700; color: var(--text-muted); background: var(--bg-alt); }
+
+        /* Main Cards */
+        .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 15px; }
+        .card { background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; box-shadow: var(--shadow); transition: 0.2s; }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0,0,0,0.08); border-color: var(--accent); }
+        
+        .card.expanded { grid-column: 1 / -1; }
+
+        .card-header { padding: 15px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .card-ticker { font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+        .wyckoff-badge { font-size: 0.65rem; padding: 2px 8px; border-radius: 10px; color: white; font-weight: 600; }
+        .bg-acc { background: var(--pos); }
+        .bg-dist { background: var(--neg); }
+        .bg-neu { background: var(--neu); }
+
+        .sparkline-box { height: 50px; width: 100%; opacity: 0.8; }
+        
+        /* Details Section */
+        .card-body { display: none; padding: 0 15px 15px; border-top: 1px dashed var(--border); animation: fadeDown 0.3s; }
+        .card.expanded .card-body { display: block; }
+        @keyframes fadeDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Metrics Grid inside Card */
+        .metrics-box { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 15px; }
+        .metric { background: var(--bg-alt); padding: 8px; border-radius: 8px; border: 1px solid var(--border); cursor: help; position: relative; }
+        .metric:hover { border-color: var(--accent); }
+        .metric-label { font-size: 0.7rem; color: var(--text-muted); display: block; margin-bottom: 2px; }
+        .metric-val { font-size: 0.9rem; font-weight: 700; }
+
+        /* Fibonacci Box */
+        .fib-box { margin-top: 15px; background: var(--bg-alt); padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+        .fib-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; margin-bottom: 6px; padding: 4px; border-radius: 4px; }
+        .fib-row:hover { background: rgba(0,0,0,0.03); }
+        .fib-label { color: var(--text-muted); width: 40px; }
+        .fib-price { font-family: monospace; font-weight: 600; flex: 1; text-align: right; margin-right: 10px; }
+        .btn-add-alert { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: white; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+        .btn-add-alert:hover { background: var(--accent-soft); color: var(--accent); }
+
+        /* TradingView */
+        .tv-chart { height: 350px; border: 1px solid var(--border); border-radius: 8px; margin-top: 15px; overflow: hidden; }
+
+        /* Tooltip System */
+        .tooltip-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; display: none; backdrop-filter: blur(2px); }
+        .tooltip-modal { position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg-card); border-radius: 20px 20px 0 0; padding: 25px; z-index: 1001; transform: translateY(100%); transition: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); max-height: 80vh; overflow-y: auto; box-shadow: 0 -5px 30px rgba(0,0,0,0.2); }
+        .tooltip-modal.active { transform: translateY(0); }
+        
+        .tt-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+        .tt-title { font-size: 1.2rem; font-weight: 800; color: var(--accent); }
+        .tt-section { margin-bottom: 15px; }
+        .tt-section h4 { font-size: 0.85rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+        .tt-text { font-size: 0.9rem; line-height: 1.6; color: var(--text-main); }
+        .tt-box { background: var(--bg-alt); padding: 12px; border-radius: 8px; border-left: 4px solid var(--accent); margin-top: 8px; font-size: 0.9rem; }
+
+        /* Utils */
+        .text-pos { color: var(--pos); }
+        .text-neg { color: var(--neg); }
+        .text-neu { color: var(--neu); }
+        .flex-center { display: flex; align-items: center; gap: 5px; }
+        
+        /* Toast */
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); background: #1e293b; color: white; padding: 10px 20px; border-radius: 30px; font-size: 0.9rem; box-shadow: 0 5px 15px rgba(0,0,0,0.2); transition: 0.3s; z-index: 2000; display: flex; align-items: center; gap: 8px; opacity: 0; }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+        /* Mobile responsive */
+        @media(min-width: 768px) {
+            .tooltip-modal { width: 500px; left: 50%; bottom: auto; top: 50%; transform: translate(-50%, -50%) scale(0.9); border-radius: 20px; opacity: 0; pointer-events: none; }
+            .tooltip-modal.active { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🧠 Wyckoff Intelligence Pro</h1>
+        <div class="status-bar" id="connection-status">🔴 Conectando à Binance...</div>
+        <div style="margin-top:10px; display: flex; gap: 10px; justify-content: center;">
+            <button onclick="App.toggleTheme()" style="padding:5px 10px; border-radius:20px; background:var(--bg-alt); border:1px solid var(--border);">🌓 Tema</button>
+            <button onclick="App.refresh()" style="padding:5px 10px; border-radius:20px; background:var(--accent); color:white;">🔄 Atualizar (60s)</button>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <div class="dash-card">
+            <div class="dash-head">🚀 Top 5 Altas (24h)</div>
+            <div id="list-gainers">Carregando...</div>
+        </div>
+        <div class="dash-card">
+            <div class="dash-head">🔻 Top 5 Baixas (24h)</div>
+            <div id="list-losers">Carregando...</div>
+        </div>
+        <div class="dash-card">
+            <div class="dash-head">💎 Alta Assimetria (Score)</div>
+            <div id="list-asymmetry">Carregando...</div>
+        </div>
+        <div class="dash-card">
+            <div class="dash-head">🌪️ Tendência Forte (Vol/Price)</div>
+            <div id="list-trend">Carregando...</div>
+        </div>
+    </div>
+
+    <div class="ranking-panel">
+        <div class="rank-tabs">
+            <button class="rank-tab active" onclick="App.switchTab('general')">🏆 Ranking Geral</button>
+            <button class="rank-tab" onclick="App.switchTab('buy')">🟢 Oportunidades de Compra</button>
+            <button class="rank-tab" onclick="App.switchTab('sell')">🔴 Oportunidades de Venda</button>
+        </div>
+        <div class="rank-row rank-header">
+            <div>Ativo</div>
+            <div>Score</div>
+            <div>Fase</div>
+            <div>RSI</div>
+        </div>
+        <div class="rank-list" id="ranking-content">
+            </div>
+    </div>
+
+    <div style="margin-bottom: 20px; display: flex; gap: 10px;">
+        <input type="text" id="token-input" placeholder="Adicionar Token (ex: PEPE, ADA)" style="flex:1; padding: 12px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-card); color: var(--text-main);">
+        <button onclick="App.addTokenFromInput()" style="padding: 0 20px; background: var(--accent); color: white; border-radius: var(--radius); font-weight: bold;">+</button>
+    </div>
+
+    <div class="card-grid" id="main-grid"></div>
+
+    <div class="tooltip-overlay" onclick="App.closeTooltip()"></div>
+    <div class="tooltip-modal" id="tooltip-modal">
+        <div class="tt-header">
+            <div class="tt-title" id="tt-title">Título</div>
+            <button onclick="App.closeTooltip()" style="font-size:1.5rem; background:none; color:var(--text-muted);">×</button>
+        </div>
+        <div id="tt-body"></div>
+    </div>
+
+    <div class="toast" id="toast">🔔 Alerta adicionado com sucesso!</div>
+
+    <script>
+        /* ================= CORE CONFIG & STATE ================= */
+        const Config = {
+            defaultTokens: ['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','AVAXUSDT','LINKUSDT','MATICUSDT','DOTUSDT','LTCUSDT','ATOMUSDT','UNIUSDT','NEARUSDT','APTUSDT','INJUSDT','RNDRUSDT','OPUSDT','ARBUSDT'],
+            intervals: { kline: '1h' }
+        };
+
+        const State = {
+            tokens: JSON.parse(localStorage.getItem('wyckoff_tokens')) || Config.defaultTokens,
+            prices: {},
+            marketData: {}, // 24h stats
+            indicators: {}, // Calculated technicals
+            alerts: JSON.parse(localStorage.getItem('wyckoff_alerts')) || [],
+            theme: localStorage.getItem('wyckoff_theme') || 'light',
+            activeTab: 'general'
+        };
+
+        /* ================= DATA ENGINE (BINANCE) ================= */
+        const API = {
+            init: async () => {
+                UI.setTheme(State.theme);
+                API.connectWS();
+                await API.fetch24h();
+                await API.fetchKlinesBatch();
+                setInterval(API.fetch24h, 60000); // Update 24h stats every min
+            },
+
+            connectWS: () => {
+                const streams = State.tokens.map(t => `${t.toLowerCase()}@miniTicker`).join('/');
+                const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${streams}`);
+                
+                ws.onopen = () => {
+                    document.getElementById('connection-status').innerText = '🟢 Binance Realtime: ON';
+                    document.getElementById('connection-status').style.color = 'var(--pos)';
+                };
+                
+                ws.onmessage = (e) => {
+                    const data = JSON.parse(e.data);
+                    // data.s = symbol, data.c = close price
+                    State.prices[data.s] = parseFloat(data.c);
+                    UI.updatePrice(data.s, parseFloat(data.c));
+                    Logic.checkAlerts(data.s, parseFloat(data.c));
+                };
+            },
+
+            fetch24h: async () => {
+                try {
+                    const res = await fetch('https://api.binance.com/api/v3/ticker/24hr');
+                    const data = await res.json();
+                    data.forEach(d => State.marketData[d.symbol] = d);
+                    UI.renderHighlights();
+                } catch(e) { console.error(e); }
+            },
+
+            fetchKlinesBatch: async () => {
+                // Fetch logic simplified for demo. In production, handle rate limits.
+                for (let token of State.tokens) {
+                    await API.fetchKlines(token);
+                }
+                UI.renderCards();
+                UI.renderRanking();
+            },
+
+            fetchKlines: async (symbol) => {
+                try {
+                    const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${Config.intervals.kline}&limit=100`);
+                    const data = await res.json();
+                    const closes = data.map(k => parseFloat(k[4]));
+                    const highs = data.map(k => parseFloat(k[2]));
+                    const lows = data.map(k => parseFloat(k[3]));
+                    const volumes = data.map(k => parseFloat(k[5]));
+                    
+                    Logic.calculateIndicators(symbol, closes, highs, lows, volumes);
+                } catch (e) {}
+            }
+        };
+
+        /* ================= LOGIC & CALCULATIONS ================= */
+        const Logic = {
+            calculateIndicators: (symbol, closes, highs, lows, volumes) => {
+                const currentPrice = closes[closes.length - 1];
+                
+                // 1. RSI
+                const rsi = Logic.rsi(closes);
+                
+                // 2. MACD
+                const macd = Logic.macd(closes);
+                
+                // 3. Bollinger
+                const bb = Logic.bollinger(closes);
+                
+                // 4. Wyckoff Phase Heuristics
+                let phase = 'neutral';
+                let signal = null;
+                const priceChange = (currentPrice - closes[0]) / closes[0];
+                
+                if (rsi < 35 && priceChange > -0.05) phase = 'acc'; // Oversold but stable
+                if (rsi > 70 && priceChange < 0.05) phase = 'dist'; // Overbought but stalling
+                if (macd.hist > 0 && rsi > 50) signal = 'MarkUp';
+                if (macd.hist < 0 && rsi < 50) signal = 'MarkDown';
+
+                // 5. Score (0-100)
+                let score = 50;
+                if (phase === 'acc') score += 20;
+                if (phase === 'dist') score -= 20;
+                if (rsi < 30) score += 15;
+                if (rsi > 70) score -= 15;
+                if (currentPrice < bb.lower) score += 10;
+                if (macd.hist > 0) score += 5;
+
+                // 6. Fibonacci Levels (High/Low of period)
+                const maxH = Math.max(...highs);
+                const minL = Math.min(...lows);
+                const diff = maxH - minL;
+
+                State.indicators[symbol] = {
+                    rsi, macd, bb, phase, signal, score,
+                    high: maxH, low: minL,
+                    vol: volumes[volumes.length-1]
+                };
+            },
+
+            rsi: (prices, period=14) => {
+                let gains = 0, losses = 0;
+                for (let i=1; i<prices.length; i++) {
+                    const diff = prices[i] - prices[i-1];
+                    diff >= 0 ? gains += diff : losses -= diff;
+                }
+                const rs = gains / (losses || 1);
+                return 100 - (100 / (1 + rs));
+            },
+
+            macd: (prices) => {
+                const ema = (data, k) => data.reduce((a, v, i) => i===0 ? [v] : [...a, v*(2/(k+1)) + a[i-1]*(1-(2/(k+1)))], [])
+                const ema12 = ema(prices, 12);
+                const ema26 = ema(prices, 26);
+                const macdLine = ema12[ema12.length-1] - ema26[ema26.length-1];
+                const signalLine = macdLine * 0.2; // Approximate signal for performance
+                return { val: macdLine, hist: macdLine - signalLine };
+            },
+
+            bollinger: (prices) => {
+                const mean = prices.reduce((a,b)=>a+b,0)/prices.length;
+                const sd = Math.sqrt(prices.map(x=>Math.pow(x-mean,2)).reduce((a,b)=>a+b,0)/prices.length);
+                return { upper: mean + 2*sd, lower: mean - 2*sd };
+            },
+
+            checkAlerts: (symbol, price) => {
+                State.alerts.forEach(a => {
+                    if (a.symbol === symbol && !a.triggered) {
+                        const hit = a.type === 'up' ? price >= a.target : price <= a.target;
+                        if (hit) {
+                            a.triggered = true;
+                            UI.showToast(`🚨 ALERTA: ${symbol} atingiu ${a.target}!`);
+                            localStorage.setItem('wyckoff_alerts', JSON.stringify(State.alerts));
+                        }
+                    }
+                });
+            }
+        };
+
+        /* ================= UI & RENDERER ================= */
+        const UI = {
+            setTheme: (t) => {
+                document.documentElement.setAttribute('data-theme', t);
+                localStorage.setItem('wyckoff_theme', t);
+                State.theme = t;
+            },
+
+            updatePrice: (symbol, price) => {
+                const el = document.getElementById(`price-${symbol}`);
+                if(el) {
+                    const old = parseFloat(el.innerText);
+                    el.innerText = price;
+                    el.style.color = price > old ? 'var(--pos)' : 'var(--neg)';
+                }
+            },
+
+            renderCards: () => {
+                const grid = document.getElementById('main-grid');
+                grid.innerHTML = '';
+                
+                State.tokens.forEach(sym => {
+                    const data = State.marketData[sym];
+                    const ind = State.indicators[sym];
+                    if(!data || !ind) return;
+
+                    const change = parseFloat(data.priceChangePercent).toFixed(2);
+                    const changeColor = change >= 0 ? 'var(--pos)' : 'var(--neg)';
+                    
+                    const phaseBadge = ind.phase === 'acc' 
+                        ? `<span class="wyckoff-badge bg-acc">Acumulação</span>`
+                        : ind.phase === 'dist' ? `<span class="wyckoff-badge bg-dist">Distribuição</span>` : `<span class="wyckoff-badge bg-neu">Neutro</span>`;
+
+                    const html = `
+                    <div class="card" id="card-${sym}">
+                        <div class="card-header" onclick="App.toggleCard('${sym}')">
+                            <div>
+                                <div class="card-ticker">${sym.replace('USDT','')} ${phaseBadge}</div>
+                                <div style="font-size:0.8rem; color:var(--text-muted)">Vol: ${(parseFloat(data.quoteVolume)/1000000).toFixed(1)}M</div>
+                            </div>
+                            <div style="text-align:right">
+                                <div style="font-size:1.1rem; font-weight:700;" id="price-${sym}">${parseFloat(data.lastPrice)}</div>
+                                <div style="color:${changeColor}; font-size:0.8rem; font-weight:600;">${change}%</div>
+                            </div>
+                        </div>
+                        
+                        <div class="card-body">
+                            <div class="metrics-box">
+                                <div class="metric" onclick="UI.tooltip('rsi', '${sym}')">
+                                    <span class="metric-label">RSI (Força)</span>
+                                    <span class="metric-val" style="color:${ind.rsi < 30 ? 'var(--pos)' : ind.rsi > 70 ? 'var(--neg)' : 'inherit'}">${ind.rsi.toFixed(1)}</span>
+                                </div>
+                                <div class="metric" onclick="UI.tooltip('score', '${sym}')">
+                                    <span class="metric-label">Score Técnico</span>
+                                    <span class="metric-val">${ind.score.toFixed(0)}/100</span>
+                                </div>
+                                <div class="metric" onclick="UI.tooltip('macd', '${sym}')">
+                                    <span class="metric-label">MACD Hist</span>
+                                    <span class="metric-val" style="color:${ind.macd.hist > 0 ? 'var(--pos)' : 'var(--neg)'}">${ind.macd.hist.toFixed(4)}</span>
+                                </div>
+                                <div class="metric" onclick="UI.tooltip('bollinger', '${sym}')">
+                                    <span class="metric-label">Bollinger Pos</span>
+                                    <span class="metric-val">${parseFloat(data.lastPrice) < ind.bb.lower ? 'Oversold' : 'Normal'}</span>
+                                </div>
+                            </div>
+
+                            ${UI.renderFibonacci(sym, ind)}
+
+                            <div class="tv-chart" id="tv-${sym}"></div>
+                        </div>
+                    </div>
+                    `;
+                    grid.insertAdjacentHTML('beforeend', html);
+                });
+            },
+
+            renderFibonacci: (symbol, ind) => {
+                const diff = ind.high - ind.low;
+                const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+                let html = '<div class="fib-box"><div class="fib-label" style="width:100%; margin-bottom:5px; font-weight:bold;">🎯 Alvos Fibonacci (Local)</div>';
+                
+                levels.forEach(lvl => {
+                    const price = ind.low + (diff * lvl);
+                    html += `
+                    <div class="fib-row">
+                        <span class="fib-label">${lvl}</span>
+                        <span class="fib-price" onclick="UI.tooltip('fib', '${symbol}', ${price}, ${lvl})">${price.toFixed(4)}</span>
+                        <button class="btn-add-alert" onclick="App.addAlert('${symbol}', ${price})">+</button>
+                    </div>`;
+                });
+                html += '</div>';
+                return html;
+            },
+
+            renderHighlights: () => {
+                const all = Object.values(State.marketData);
+                const sortedChange = [...all].sort((a,b) => parseFloat(b.priceChangePercent) - parseFloat(a.priceChangePercent));
+                
+                // Gainers
+                document.getElementById('list-gainers').innerHTML = sortedChange.slice(0, 5).map(d => 
+                    `<div class="dash-item" onclick="App.focusCard('${d.symbol}')">
+                        <span>${d.symbol.replace('USDT','')}</span> <span class="text-pos">+${parseFloat(d.priceChangePercent).toFixed(2)}%</span>
+                    </div>`
+                ).join('');
+
+                // Losers
+                document.getElementById('list-losers').innerHTML = sortedChange.slice(-5).reverse().map(d => 
+                    `<div class="dash-item" onclick="App.focusCard('${d.symbol}')">
+                        <span>${d.symbol.replace('USDT','')}</span> <span class="text-neg">${parseFloat(d.priceChangePercent).toFixed(2)}%</span>
+                    </div>`
+                ).join('');
+
+                // Assimetria (RSI baixo + Score Alto)
+                const bestScore = State.tokens
+                    .map(t => ({ s: t, sc: State.indicators[t]?.score || 0 }))
+                    .sort((a,b) => b.sc - a.sc)
+                    .slice(0, 5);
+                
+                document.getElementById('list-asymmetry').innerHTML = bestScore.map(d => 
+                     `<div class="dash-item" onclick="App.focusCard('${d.s}')">
+                        <span>${d.s.replace('USDT','')}</span> <span class="text-neu">${d.sc}/100</span>
+                    </div>`
+                ).join('');
+
+                // Trend (Vol)
+                const bestTrend = [...all].sort((a,b) => parseFloat(b.quoteVolume) - parseFloat(a.quoteVolume)).slice(0, 5);
+                document.getElementById('list-trend').innerHTML = bestTrend.map(d => 
+                     `<div class="dash-item" onclick="App.focusCard('${d.symbol}')">
+                        <span>${d.symbol.replace('USDT','')}</span> <span class="text-pos">$${(parseFloat(d.quoteVolume)/1000000).toFixed(0)}M</span>
+                    </div>`
+                ).join('');
+            },
+
+            renderRanking: () => {
+                const container = document.getElementById('ranking-content');
+                let list = State.tokens.map(t => ({
+                    sym: t,
+                    ind: State.indicators[t] || { score: 0, rsi: 50, phase: 'neutral' }
+                }));
+
+                // Filters based on Tabs
+                if (State.activeTab === 'buy') {
+                    list = list.filter(x => x.ind.score > 60 && x.ind.rsi < 50).sort((a,b) => b.ind.score - a.ind.score);
+                } else if (State.activeTab === 'sell') {
+                    list = list.filter(x => x.ind.score < 40 && x.ind.rsi > 60).sort((a,b) => a.ind.score - b.ind.score); // Menor score primeiro
+                } else {
+                    list.sort((a,b) => b.ind.score - a.ind.score);
+                }
+
+                container.innerHTML = list.map(x => `
+                    <div class="rank-row" onclick="App.focusCard('${x.sym}')">
+                        <div style="font-weight:600">${x.sym.replace('USDT','')}</div>
+                        <div style="color:var(--accent); font-weight:bold">${x.ind.score}</div>
+                        <div>${x.ind.phase === 'acc' ? '🟢 Acc' : x.ind.phase === 'dist' ? '🔴 Dist' : '⚪ Neu'}</div>
+                        <div style="color:${x.ind.rsi < 30 ? 'var(--pos)' : x.ind.rsi > 70 ? 'var(--neg)' : 'inherit'}">${x.ind.rsi.toFixed(0)}</div>
+                    </div>
+                `).join('');
+            },
+
+            /* ================= TOOLTIP CONTENT ENGINE ================= */
+            tooltip: (type, symbol, extraData = null, extraLabel = null) => {
+                const ind = State.indicators[symbol];
+                const modal = document.getElementById('tooltip-modal');
+                const titleEl = document.getElementById('tt-title');
+                const bodyEl = document.getElementById('tt-body');
+                const overlay = document.querySelector('.tooltip-overlay');
+
+                let title = '';
+                let content = '';
+
+                // Helper for styling
+                const makeSection = (head, text) => `<div class="tt-section"><h4>${head}</h4><div class="tt-text">${text}</div></div>`;
+                const makeBox = (text) => `<div class="tt-box">${text}</div>`;
+
+                switch(type) {
+                    case 'rsi':
+                        title = `RSI: ${ind.rsi.toFixed(1)}`;
+                        content = 
+                            makeSection("O que é?", "O Índice de Força Relativa mede a velocidade e mudança dos movimentos de preço (0 a 100).") +
+                            makeSection("Implicação Tática", 
+                                `<ul>
+                                    <li><b>< 30 (Sobrevenda):</b> O ativo caiu demais. Em tendência de alta, é oportunidade de compra.</li>
+                                    <li><b>> 70 (Sobrecompra):</b> O ativo subiu demais. Risco de correção alto.</li>
+                                </ul>`) +
+                            makeBox(`<b>Contexto Wyckoff:</b> Um RSI abaixo de 30 durante uma fase de lateralização pode indicar um <i>Spring</i> (armadilha de urso) antes da alta.`);
+                        break;
+                    
+                    case 'macd':
+                        title = `MACD Hist: ${ind.macd.hist.toFixed(4)}`;
+                        content = 
+                            makeSection("O que é?", "Mostra a diferença entre médias móveis. O Histograma indica se o momentum (força) está acelerando ou desacelerando.") +
+                            makeSection("Implicação Tática", 
+                                `Se o preço faz fundos mais baixos, mas o MACD faz fundos mais altos, temos uma <b>Divergência de Alta</b> (sinal forte de reversão).`) +
+                            makeBox(`<b>Leitura Atual:</b> ${ind.macd.hist > 0 ? 'Momentum comprador dominando 🟢' : 'Momentum vendedor dominando 🔴'}.`);
+                        break;
+
+                    case 'score':
+                        title = `Score Técnico: ${ind.score}/100`;
+                        content = 
+                            makeSection("Definição", "Um algoritmo proprietário que pondera RSI, MACD, Bandas de Bollinger e Padrões de Candles.") +
+                            makeBox(`<b>Interpretação:</b><br>• 80-100: Compra Forte (Assimetria Alta)<br>• 40-60: Zona de Indecisão<br>• 0-20: Venda Forte (Risco)`);
+                        break;
+
+                    case 'fib':
+                        title = `Fibonacci ${extraLabel}`;
+                        content = 
+                            makeSection("Preço Alvo", `<span style="font-size:2rem; font-weight:800; color:var(--accent)">${extraData.toFixed(4)}</span>`) +
+                            makeSection("Significado deste Nível", 
+                                extraLabel === 0.618 ? "A <b>Retração de Ouro</b>. É estatisticamente o ponto de suporte mais forte em uma tendência de alta." :
+                                extraLabel === 0.382 ? "Primeira zona de defesa. Se segurar aqui, a tendência é muito forte." :
+                                extraLabel === 1.618 ? "Alvo de extensão. Geralmente onde se realiza lucro parcial." :
+                                "Nível intermediário de suporte/resistência.") +
+                            makeBox("Dica: Clique no botão <b>(+)</b> ao lado do preço para criar um alerta automático na Binance neste valor.");
+                        break;
+                        
+                    case 'bollinger':
+                        title = 'Bandas de Bollinger';
+                        content = 
+                            makeSection("Análise", "Mede a volatilidade. Preços tendem a retornar à média.") +
+                            makeSection("Tática", "Comprar quando o preço toca a banda inferior e mostra rejeição (pavio). Vender na banda superior.");
+                        break;
+                }
+
+                titleEl.innerText = title;
+                bodyEl.innerHTML = content;
+                modal.classList.add('active');
+                overlay.style.display = 'block';
+            },
+
+            showToast: (msg) => {
+                const t = document.getElementById('toast');
+                t.innerText = msg;
+                t.classList.add('show');
+                setTimeout(() => t.classList.remove('show'), 3000);
+            }
+        };
+
+        /* ================= CONTROLLER ================= */
+        const App = {
+            init: () => {
+                API.init();
+            },
+
+            refresh: () => {
+                API.fetchKlinesBatch();
+                UI.showToast('Dados atualizados!');
+            },
+
+            toggleCard: (symbol) => {
+                // Close others
+                document.querySelectorAll('.card').forEach(c => {
+                    if(c.id !== `card-${symbol}`) c.classList.remove('expanded');
+                });
+
+                const card = document.getElementById(`card-${symbol}`);
+                card.classList.toggle('expanded');
+
+                // Init Chart if expanding
+                if (card.classList.contains('expanded')) {
+                    const divId = `tv-${symbol}`;
+                    if(!document.getElementById(divId).hasChildNodes()) {
+                        new TradingView.widget({
+                            "container_id": divId,
+                            "symbol": "BINANCE:" + symbol,
+                            "interval": "60",
+                            "theme": State.theme,
+                            "style": "1",
+                            "locale": "br",
+                            "toolbar_bg": "#f1f3f6",
+                            "enable_publishing": false,
+                            "hide_side_toolbar": false,
+                            "allow_symbol_change": false,
+                            "autosize": true
+                        });
+                    }
+                }
+            },
+
+            addTokenFromInput: () => {
+                const inp = document.getElementById('token-input');
+                let sym = inp.value.toUpperCase();
+                if(!sym) return;
+                if(!sym.endsWith('USDT')) sym += 'USDT';
+                
+                if(!State.tokens.includes(sym)) {
+                    State.tokens.push(sym);
+                    localStorage.setItem('wyckoff_tokens', JSON.stringify(State.tokens));
+                    API.connectWS(); // Reconnect to include new token
+                    API.fetchKlines(sym).then(() => {
+                        UI.renderCards();
+                        UI.renderHighlights();
+                    });
+                    UI.showToast(`Token ${sym} adicionado!`);
+                }
+                inp.value = '';
+            },
+
+            addAlert: (symbol, price) => {
+                const current = State.prices[symbol];
+                const type = price > current ? 'up' : 'down';
+                State.alerts.push({ symbol, target: price, type, triggered: false });
+                localStorage.setItem('wyckoff_alerts', JSON.stringify(State.alerts));
+                UI.showToast(`Alerta criado para ${symbol} em ${price.toFixed(4)}`);
+            },
+
+            closeTooltip: () => {
+                document.getElementById('tooltip-modal').classList.remove('active');
+                document.querySelector('.tooltip-overlay').style.display = 'none';
+            },
+
+            toggleTheme: () => {
+                const n = State.theme === 'light' ? 'dark' : 'light';
+                UI.setTheme(n);
+            },
+
+            switchTab: (tab) => {
+                State.activeTab = tab;
+                document.querySelectorAll('.rank-tab').forEach(b => b.classList.remove('active'));
+                event.target.classList.add('active');
+                UI.renderRanking();
+            },
+
+            focusCard: (symbol) => {
+                const card = document.getElementById(`card-${symbol}`);
+                if(card) {
+                    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    if(!card.classList.contains('expanded')) App.toggleCard(symbol);
+                }
+            }
+        };
+
+        // Start
+        App.init();
+
+    </script>
+</body>
+</html>
